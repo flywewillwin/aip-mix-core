@@ -10,7 +10,11 @@
 
 ## 0. 一句话任务的标准动作
 
-1. **先查环境并把结果告诉用户**：
+0. **先确认项目已在本地**。如果用户刚给你仓库地址（`https://github.com/flywewillwin/aip-mix-core`），
+   先 clone 或解压 Release 源码 ZIP，进入项目根目录，读本文件；**在项目就位之前不要处理音频**。
+   完整开场话术见 [docs/ONBOARDING.md](docs/ONBOARDING.md)。
+
+1. **再查环境并把结果告诉用户**：
 
    ```bash
    python tools/requirements.py     # 未安装依赖时也能跑，只用标准库

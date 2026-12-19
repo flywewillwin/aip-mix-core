@@ -15,6 +15,8 @@
 - **不含任何风格预设**：温暖、清冷、空灵、遗憾……都必须写进你确认过的 plan 才会生效。
 - 每一次输出都留下 plan、逐句增益 CSV、混音报告、独立验收报告、handoff 和文件哈希。
 
+> **第一次使用先看 [docs/ONBOARDING.md](docs/ONBOARDING.md)**：先把项目拉到本地并装好环境，再传自己的音频。不要一上来就丢文件。
+
 ## English summary
 
 **Turn one finished stereo accompaniment + one or two vocal takes into a reproducible, auditable, streaming-ready master.**
@@ -37,13 +39,14 @@ aip-mix quickdraft --vocal vocal.wav --backing backing.wav \
 
 Requirements and per-OS install commands: [PREREQUISITES.md](PREREQUISITES.md).
 Agent protocol: [AGENTS.md](AGENTS.md). Step-by-step: [QUICKSTART.md](QUICKSTART.md).
+First run? Follow [docs/ONBOARDING.md](docs/ONBOARDING.md): clone the repo, install, then hand over audio.
 License: GPL-3.0-only (the reverb/compressor dependency, pedalboard, is GPL-3.0).
 
 ---
 
 ## 1. 安装
 
-需要 Python 3.10+、48 kHz 音频。建议用虚拟环境：
+**第一步是把项目放到本地**（clone 或下载 Release 源码 ZIP），让本地 AI 读到仓库里的 `AGENTS.md`；装好环境之后才传音频。需要 Python 3.10+、48 kHz 音频。建议用虚拟环境：
 
 ```bash
 # 先看这台机器还缺什么（未安装依赖也能运行）
