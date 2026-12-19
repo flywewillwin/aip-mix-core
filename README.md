@@ -61,7 +61,7 @@ aip-mix doctor
 `doctor` 会检查依赖、ffmpeg（可选，用于 MP3 试听）和可写目录。MP3 不是必需：加 `--skip-mp3` 可只出 WAV。
 完整的软件清单、各系统安装命令与“转述给用户”的模板见 [PREREQUISITES.md](PREREQUISITES.md)。
 
-也可以非 editable 安装（`pip install .` 或 `pip install git+https://github.com/flywewillwin/aip-mix-core.git@v0.1.2`）：此时输出默认写到**当前工作目录**下的 `output/`，不会写进 Python 环境目录。
+也可以非 editable 安装（`pip install .` 或 `pip install git+https://github.com/flywewillwin/aip-mix-core.git@v0.1.3`）：此时输出默认写到**当前工作目录**下的 `output/`，不会写进 Python 环境目录。
 
 ## 2. 六十秒上手
 

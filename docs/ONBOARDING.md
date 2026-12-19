@@ -12,7 +12,7 @@
 请把 AIP 混音核心这个开源项目拉到本地并准备好。
 
 仓库：https://github.com/flywewillwin/aip-mix-core
-目标：最新 Release（当前 v0.1.2）
+目标：最新 Release（当前 v0.1.3）
 放在：<例如 D:\AIP\aip-mix-core 或 ~/aip-mix-core>
 
 请按顺序做：
