@@ -1,0 +1,111 @@
+# aip-mix-core
+
+**把「一段人声 + 一条成品伴奏」变成可复现、可验收、等待你试听的混音母带。**
+
+一个确定性的混音核心：先检查输入，再逐句平衡人声、让伴奏给人声让路、给所有轨一条共享空间，最后按 −14 LUFS / ≤ −1 dBTP 出母带，并**独立重算验收**。
+
+- 不做猜和弦、不做修音高、不做时间拉伸、不隐式重采样。
+- **不含任何风格预设**：温暖、清冷、空灵、遗憾……都必须写进你确认过的 plan 才会生效。
+- 每一次输出都留下 plan、逐句增益 CSV、混音报告、独立验收报告、handoff 和文件哈希。
+
+> English: a deterministic, auditable mixing core for one finished stereo accompaniment plus one or two vocal takes. No style presets, no auto pitch/time correction, no implicit resampling. GPL-3.0.
+
+---
+
+## 1. 安装
+
+需要 Python 3.10+、48 kHz 音频。建议用虚拟环境：
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
+pip install -e .
+aip-mix doctor
+```
+
+`doctor` 会检查依赖、ffmpeg（可选，用于 MP3 试听）和可写目录。MP3 不是必需：加 `--skip-mp3` 可只出 WAV。
+
+## 2. 六十秒上手
+
+```bash
+# 0) 先把采样率统一到 48 kHz（源文件不会被修改）
+aip-mix to48k vocal.wav backing.wav
+
+# 1) 确认两条音频同起点、格式正常
+aip-mix check-input --vocal vocal-48k.wav --backing backing-48k.wav --confirm-same-origin
+
+# 2) 生成候选乐句（只是能量候选，必须你确认边界）
+aip-mix plan suggest-boundaries --vocal vocal-48k.wav --out plan.json
+```
+
+打开 `plan.json`：把 `source` 改成 `user_confirmed`、`confirmed_by` 改成 `user`，按你听到的换气/断句修正每一句的 `start_s`/`end_s`。
+plan 里自动写入的 `vocal_eq`/`deess` 是**修毛病起点**（80 Hz 清理、220/380 Hz 轻收、齿音），可以改、可以删；删掉整块就是不做。
+
+```bash
+# 3) 校验并渲染
+aip-mix plan validate --plan plan.json --vocal vocal-48k.wav
+aip-mix render --mix-route finished-mix \
+  --vocal vocal-48k.wav --backing backing-48k.wav \
+  --plan plan.json --vocal-mode raw-basic --confirm-same-origin \
+  --out output/v1
+
+# 4) 独立验收
+aip-mix verify --version output/v1
+```
+
+输出在 `output/v1/`：母带 WAV、可选 MP3、人声/伴奏分轨、逐句增益 CSV、混音报告、`verify-report.json`、`delivery-manifest.json`、`handoff.json`。
+
+## 3. 命令
+
+| 命令 | 作用 |
+|---|---|
+| `doctor` | 检查 Python 依赖、ffmpeg 和可写目录 |
+| `to48k <文件或目录>` | 显式转成 48 kHz / 24-bit PCM WAV（不改源文件） |
+| `check-input` | 检查采样率、同起点确认、长度、空音频/NaN、补尾帧数 |
+| `plan suggest-boundaries` | 只生成能量候选乐句，不能直接正式渲染 |
+| `plan validate` | 校验已确认的乐句 plan |
+| `render` | 渲染混音并自动跑一次独立验收 |
+| `verify --version` | 独立重算峰值、响度、乐句、分轨和文件哈希 |
+| `approve-listening` | 你真实试听后记录认可（`--confirm-user-listened`）；发布另需授权 |
+| `ticket <json>` | 受限自动化入口 |
+
+常用可选参数：
+
+```bash
+--skip-mp3                 # 不出 MP3，只要 WAV
+--candidate-draft          # 用候选乐句出试听草稿（draft_not_for_delivery，不能交付）
+--support-vocal low.wav    # 第二轨人声；plan 必须显式声明 vocal_tracks
+--backing-gain-db -2.0     # 伴奏静态衰减；默认 0
+```
+
+## 4. 它保证什么
+
+- **母带**：−14.0 LUFS ±0.3，真峰与采样峰都 ≤ −1 dBFS，48 kHz / 24-bit。
+- **时间轴**：完整保留，不自动去预备拍、不拉伸、不移动；人声比伴奏短只在尾部补零并记录帧数。
+- **可复现**：所有处理参数写在 plan 里；`verify` 会按归档参数重算分轨并核对哈希。
+- **边界**：`listening_approved` 只有你本人试听认可后才可能为 `true`；技术通过不等于听感认可。
+
+## 5. 它不做什么
+
+- 不猜和弦、BPM、拍数、结构、人声进入点。
+- 不自动修音高、不做电音、不逐字/整曲拉伸、不重复强降噪。
+- 不隐式重采样（必须先用 `to48k` 显式转换）。
+- 不做逐乐器 EQ/压缩/饱和、不做总线压缩、不做每轨独立混响。
+- 不包含任何风格配方；风格属于调用方，不属于这个核心。
+
+## 6. 采样率
+
+引擎只接受 48 kHz。这是刻意的：静默重采样会改变声音、也让混音无法复现。
+用 `aip-mix to48k`（或 ffmpeg/Audacity/AU）**在开工前转一次**即可，转换只改采样率，不动时间轴，并会回报转换前后时长是否一致。
+
+## 7. 测试
+
+```bash
+PYTHONPATH=src:tests python -m unittest discover -s tests -p 'test_*.py' -v
+```
+
+真实交接单相关测试默认跳过；想启用就设置 `AIP_MIX_TEST_HANDOFF=<handoff.json>`。
+
+## 8. 许可证
+
+**GPL-3.0-only**。原因是核心依赖 `pedalboard`（混响/压缩）本身是 GPL-3.0：你可以自由使用、修改、商用，但**修改后再分发必须同样开源**。详见 [LICENSE](LICENSE)。

@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+
+# Local config and secrets
+config/aip-mix.local.json
+.env
+
+# Generated audio / outputs / runs
+output/
+examples/demo/out/
+*.wav
+*.mp3
+*.flac
+
+# But keep documentation screenshots if any are added later
+!docs/**/*.png

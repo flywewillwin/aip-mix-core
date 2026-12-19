@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aip-mix-core"
+version = "0.1.0"
+description = "Deterministic, auditable vocal + accompaniment mixing: phrase balance, ducking, one shared space, -14 LUFS master, independent verify."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "GPL-3.0-only" }
+authors = [{ name = "AIP mixing department contributors" }]
+keywords = ["audio", "mixing", "mastering", "vocal", "loudness", "reproducible"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: End Users/Desktop",
+  "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+  "Programming Language :: Python :: 3",
+  "Topic :: Multimedia :: Sound/Audio :: Mixing",
+]
+dependencies = ["numpy", "scipy", "soundfile", "pyloudnorm", "pedalboard"]
+
+[project.scripts]
+aip-mix = "aip_mix.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

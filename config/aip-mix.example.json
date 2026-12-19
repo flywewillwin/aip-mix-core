@@ -1,0 +1,26 @@
+{
+  "schema_version": "aip-mix.config/v1",
+  "aip_root": "${PROJECT_ROOT}",
+  "python": "python",
+  "ffmpeg": "ffmpeg",
+  "ffprobe": "ffprobe",
+  "run_root": "${AIP_ROOT}/output/runs",
+  "regression_root": "${AIP_ROOT}/output/regression",
+  "output_root": "${AIP_ROOT}/output",
+  "accompaniment_run_roots": [],
+  "audio": {
+    "sample_rate": 48000,
+    "subtype": "PCM_24",
+    "master_lufs": -14.0,
+    "true_peak_ceil_db": -1.0,
+    "vocal_target_lufs": -15.5,
+    "max_boost_db": 5.0,
+    "max_cut_db": 4.0,
+    "smoothing_ms": 65.0,
+    "duck_depth_db": -2.2,
+    "backing_gain_db": 0.0
+  },
+  "legacy": {
+    "enabled": false
+  }
+}
