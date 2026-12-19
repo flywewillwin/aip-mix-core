@@ -11,6 +11,7 @@ from typing import Any
 from . import PROJECT_ROOT
 
 EXAMPLE = PROJECT_ROOT / "config" / "aip-mix.example.json"
+PACKAGED_DEFAULT = Path(__file__).with_name("default_config.json")
 LOCAL = PROJECT_ROOT / "config" / "aip-mix.local.json"
 
 
@@ -49,14 +50,22 @@ def deep_merge(base: dict, override: dict) -> dict:
 
 
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
-    config = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    # A source checkout ships config/aip-mix.example.json next to the code; a
+    # wheel/sdist install only has the packaged default. In that case outputs
+    # belong under the current working directory, not inside site-packages.
+    if EXAMPLE.is_file():
+        config = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        relative_base = PROJECT_ROOT
+    else:
+        config = json.loads(PACKAGED_DEFAULT.read_text(encoding="utf-8"))
+        relative_base = Path.cwd()
     local = Path(path) if path else LOCAL
     if local.exists():
         config = deep_merge(config, json.loads(local.read_text(encoding="utf-8-sig")))
     raw_root = str(os.getenv("AIP_ROOT") or config["aip_root"])
     raw_root = raw_root.replace("${PROJECT_ROOT}", str(PROJECT_ROOT))
     aip_root = Path(raw_root).expanduser()
-    aip_root = (aip_root if aip_root.is_absolute() else PROJECT_ROOT / aip_root).resolve()
+    aip_root = (aip_root if aip_root.is_absolute() else relative_base / aip_root).resolve()
     config["aip_root"] = str(aip_root)
     config = _expand(config, aip_root)
     config["config_path"] = str(Path(path).resolve() if path else local.resolve())

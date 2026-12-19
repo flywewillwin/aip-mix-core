@@ -33,3 +33,6 @@ aip-mix = "aip_mix.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+aip_mix = ["default_config.json"]

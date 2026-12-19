@@ -43,6 +43,7 @@ jobs:
             test_to48k \
             test_denoise \
             test_requirements \
+            test_config_packaging \
             test_confirm_plan \
             test_inputs_plans \
             test_tickets
