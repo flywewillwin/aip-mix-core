@@ -71,6 +71,24 @@ aip-mix plan suggest-boundaries --vocal vocal-48k.wav --out plan.json
 - 删掉整个 `vocal_eq` 或 `deess` 块，就是完全不做那项处理。
 - 情绪类处理（混响、延迟、亮度、厚度）必须是你明确要的，才写进 `space` 等块。
 
+如果录音底噪明显，可以先预览降噪，再把确认过的参数写进 plan：
+
+```bash
+aip-mix denoise --vocal vocal-48k.wav --out output/denoise-preview.wav
+```
+
+```jsonc
+"vocal_denoise": {
+  "enabled": true,
+  "alpha": 1.5,          // 轻档；更脏可到 2.0，不建议 ≥2.5
+  "beta": 0.03,
+  "noise_seconds": "auto",
+  "apply_to": ["lead"]
+}
+```
+
+只允许与 `raw-basic` 同用；素材本身干净时工具会自动跳过（`applied=false`），不会硬削气声。
+
 ## 5. 校验 + 渲染
 
 ```bash

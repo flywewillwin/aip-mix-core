@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .backing_chain import validate_backing_processing
+from .denoise import validate_denoise
 from .routing import validate_mix_route
 from .space import validate_space
 from .tracks import validate_vocal_tracks
@@ -224,6 +225,7 @@ def validate_plan(data: dict[str, Any], duration_s: float, *,
         "legacy_timebase_note", "source_path", "source_sha256", "warning",
         "processing_policy", "style_intent", "vocal_eq", "deess", "space", "phrases",
         "backing_processing", "artistic_dynamics", "amendment", "vocal_tracks",
+        "vocal_denoise",
         "sample_mode", "sample_note", "sample_label", "candidate_balance_sample", "draft_note",
         "input_constraints", "authorized_lead_trim", "track_role_confirmation",
         "version_lineage",
@@ -274,6 +276,8 @@ def validate_plan(data: dict[str, Any], duration_s: float, *,
     errors.extend(style_errors)
     processing = validate_vocal_processing(data)
     errors.extend(processing.pop("errors"))
+    denoise, denoise_errors = validate_denoise(data.get("vocal_denoise"))
+    errors.extend(denoise_errors)
     space = validate_space(data.get("space"))
     errors.extend(space.pop("errors"))
     backing = validate_backing_processing(data.get("backing_processing"))
@@ -295,6 +299,7 @@ def validate_plan(data: dict[str, Any], duration_s: float, *,
     else:
         result.pop("style_intent", None)
     result["vocal_processing"] = processing
+    result["vocal_denoise"] = denoise
     result["space_processing"] = space
     result["backing_processing_normalized"] = backing
     result["vocal_tracks_normalized"] = tracks

@@ -107,6 +107,31 @@ def render_mix(*, vocal: str | Path, backing: str | Path | None, plan: str | Pat
         if len(vocal_audio) != len(backing_audio):
             raise RenderError("主唱与伴奏长度对齐异常")
         input_report["support_vocal"] = support_report
+
+    # Opt-in single-pass denoise, before any tonal/compression processing.
+    # Absent block = literal no-op; never stacked onto a take the user already
+    # processed in their DAW.
+    denoise_cfg = plan_data.get("vocal_denoise") or {}
+    denoise_report: dict[str, Any] | None = None
+    if denoise_cfg.get("enabled"):
+        if settings.vocal_mode != "raw-basic":
+            raise RenderError(
+                "vocal_denoise 只能与 raw-basic 一起用；au-processed 表示用户已在"
+                "音频软件里处理过，禁止再叠加降噪")
+        targets = denoise_cfg.get("apply_to") or ["lead"]
+        if "support" in targets and support_audio is None:
+            raise RenderError("vocal_denoise.apply_to 含 support，但没有提供 --support-vocal")
+        from .denoise import denoise_audio
+
+        denoise_report = {"enabled": True, "targets": list(targets), "tracks": {}}
+        if "lead" in targets:
+            vocal_audio, lead_info = denoise_audio(vocal_audio, sr, denoise_cfg)
+            denoise_report["tracks"]["lead"] = lead_info
+        if "support" in targets:
+            support_audio, support_info = denoise_audio(support_audio, sr, denoise_cfg)
+            denoise_report["tracks"]["support"] = support_info
+        denoise_report["applied"] = any(
+            bool(track.get("applied")) for track in denoise_report["tracks"].values())
     constraints = plan_data.get("input_constraints") or {}
     for hash_key, path in (("lead_sha256", vocal), ("support_sha256", support_vocal),
                            ("backing_sha256", backing)):
@@ -190,6 +215,8 @@ def render_mix(*, vocal: str | Path, backing: str | Path | None, plan: str | Pat
                              backing_processing=plan_data.get("backing_processing_normalized"),
                              sample_info=sample_info)
     report = result["report"]
+    report["vocal_denoise"] = denoise_report or {"enabled": False}
+    report["denoise_applied"] = bool(denoise_report)
     if sample_info is not None and "sample" not in report:
         report["sample"] = sample_info
     if plan_data.get("candidate_balance_sample"):
@@ -442,6 +469,8 @@ def build_delivery(output: Path, report: dict[str, Any], verification: dict[str,
         delivery["style_intent"] = report["style_intent"]
     if (report.get("vocal_processing") or {}).get("enabled"):
         delivery["vocal_processing"] = report["vocal_processing"]
+    if (report.get("vocal_denoise") or {}).get("enabled"):
+        delivery["vocal_denoise"] = report["vocal_denoise"]
     if (report.get("space_processing") or {}).get("enabled"):
         delivery["space_processing"] = report["space_processing"]
         delivery["space_wet_stem_wav"] = report["outputs"].get("space_wet")

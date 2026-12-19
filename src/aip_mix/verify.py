@@ -53,10 +53,18 @@ def check_style_and_processing(root: Path, report: dict[str, Any], errors: list[
         if claimed:
             errors.append("报告声称做了人声 EQ/齿音，但缺少 phrase-plan-source.json，无法复核")
         return
-    planned = validate_vocal_processing(json.loads(plan_path.read_text(encoding="utf-8-sig")))
+    archived_plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
+    planned = validate_vocal_processing(archived_plan)
     if planned["errors"]:
         errors.extend(f"plan 的 EQ/齿音设置非法：{item}" for item in planned["errors"])
         return
+    planned_denoise = (archived_plan.get("vocal_denoise") or {}).get("enabled", False)
+    reported_denoise = bool((report.get("vocal_denoise") or {}).get("enabled"))
+    metrics["denoise_applied"] = reported_denoise
+    if planned_denoise and not reported_denoise:
+        errors.append("plan 开启了 vocal_denoise，但混音报告没有记录该处理")
+    if reported_denoise and not planned_denoise:
+        errors.append("混音报告声称做了降噪，但 phrase-plan-source.json 未开启")
     if planned["enabled"] and not claimed:
         errors.append("plan 启用了人声 EQ/齿音，但混音报告没有记录该项处理")
         return

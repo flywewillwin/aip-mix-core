@@ -57,7 +57,12 @@
 | 人声模式 | `raw-basic` 或 `au-processed` 必须问清；不能自动判断 |
 | 采样率 | 只接受 48 kHz；用 `to48k` 显式转换，绝不隐式重采样 |
 | 情绪处理 | EQ/混响/延迟/饱和/宽度必须写进用户确认过的 plan；不得“默认加一点” |
+| 降噪 | 默认关闭；只有用户要求且 plan 写 `vocal_denoise.enabled=true` 才做；只能配 `raw-basic`；默认轻档 alpha 1.5 / beta 0.03，不建议 ≥2.5 |
 | 试听认可 | `listening_approved` 只能由用户真实试听后在 `approve-listening` 写入；你不得自行改 true |
+
+**降噪怎么问**：先问“这条录音底噪明显吗？要不要先降噪试一版？”
+要的话先 `aip-mix denoise --vocal … --out <预览.wav>` 让用户 A/B，确认后再写进 plan。
+素材本来干净时工具会自动跳过（`applied=false`），不要把它说成“已经降过噪”。
 
 ---
 

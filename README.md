@@ -4,6 +4,8 @@
 
 一个确定性的混音核心：先检查输入，再逐句平衡人声、让伴奏给人声让路、给所有轨一条共享空间，最后按 −14 LUFS / ≤ −1 dBTP 出母带，并**独立重算验收**。
 
+可选的一步**单次降噪**：只在你明确开启时执行，默认关闭；素材已经干净时工具会自己判定跳过，不会硬削气声。
+
 - 不做猜和弦、不做修音高、不做时间拉伸、不隐式重采样。
 - **不含任何风格预设**：温暖、清冷、空灵、遗憾……都必须写进你确认过的 plan 才会生效。
 - 每一次输出都留下 plan、逐句增益 CSV、混音报告、独立验收报告、handoff 和文件哈希。
@@ -37,6 +39,8 @@ aip-mix doctor
 aip-mix quickdraft --vocal vocal.wav --backing backing.wav \
   --vocal-mode raw-basic --confirm-same-origin --out output/draft-v1
 ```
+
+如果录音底噪明显，加 `--denoise light`（1.5/0.03；更脏再用 `medium`=2.0）。素材本来干净时工具会自动跳过，不会把气声削掉。
 
 它会自动完成：转 48 kHz → 检查输入 → 候选切句 → 渲染草稿。草稿状态是 `draft_not_for_delivery`，**不能交付**。
 把候选句子给用户确认后，锁定并正式渲染：
@@ -89,6 +93,7 @@ aip-mix verify --version output/v1
 | `doctor` | 检查 Python 依赖、ffmpeg 和可写目录 |
 | `requirements` | 输出需要安装的软件清单与转述给用户的说明（`tools/requirements.py` 未装依赖也能跑） |
 | `to48k <文件或目录>` | 显式转成 48 kHz / 24-bit PCM WAV（不改源文件） |
+| `denoise --vocal … --out …` | 预览单次降噪后的干声（默认轻档 1.5/0.03；不改源文件） |
 | `check-input` | 检查采样率、同起点确认、长度、空音频/NaN、补尾帧数 |
 | `plan suggest-boundaries` | 只生成能量候选乐句，不能直接正式渲染 |
 | `plan confirm` | 用用户原话把候选 plan 锁成 `user_confirmed`（含审计），并做严格校验 |
@@ -118,7 +123,7 @@ aip-mix verify --version output/v1
 ## 5. 它不做什么
 
 - 不猜和弦、BPM、拍数、结构、人声进入点。
-- 不自动修音高、不做电音、不逐字/整曲拉伸、不重复强降噪。
+- 不自动修音高、不做电音、不逐字/整曲拉伸、不做重复强降噪（单次降噪需显式开启）。
 - 不隐式重采样（必须先用 `to48k` 显式转换）。
 - 不做逐乐器 EQ/压缩/饱和、不做总线压缩、不做每轨独立混响。
 - 不包含任何风格配方；风格属于调用方，不属于这个核心。

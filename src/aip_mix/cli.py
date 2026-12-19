@@ -95,6 +95,19 @@ def build_parser() -> argparse.ArgumentParser:
     to48.add_argument("--overwrite", action="store_true", help="允许覆盖已存在的目标文件")
     to48.add_argument("--ffmpeg", help="ffmpeg 可执行文件路径（默认从 PATH 查找）")
 
+    denoise = sub.add_parser(
+        "denoise", parents=[common],
+        help="预览单次谱减降噪后的干声（不改源文件；确认后写进 plan）")
+    denoise.add_argument("--vocal", required=True)
+    denoise.add_argument("--out", required=True)
+    denoise.add_argument("--alpha", type=float, default=1.5,
+                         help="过减因子 1.0–4.0；推荐 1.5(轻) / 2.0(中)，越大越伤气声（默认 1.5）")
+    denoise.add_argument("--beta", type=float, default=0.03,
+                         help="残噪地板 0.0–0.1，避免音乐噪声（默认 0.03）")
+    denoise.add_argument("--noise-seconds", default="auto",
+                         help="噪声取样窗：'auto' 或 0.2–10 秒")
+    denoise.add_argument("--report", help="可选：把降噪报告写到该 JSON 路径")
+
     intake = sub.add_parser("intake", parents=[common], help="验证伴奏 handoff")
     intake.add_argument("--handoff", required=True)
     intake.add_argument("--backing")
@@ -144,6 +157,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="必须先与用户确认人声与伴奏同起点")
     quick.add_argument("--out", required=True)
     quick.add_argument("--skip-mp3", action="store_true")
+    quick.add_argument("--denoise", choices=["light", "medium"],
+                       help="给候选 plan 预置降噪：light=1.5/0.03，medium=2.0/0.03；默认不开")
 
     render = sub.add_parser("render", parents=[common], help="生成新版本混音交付包")
     # Axis A: input type is explicit. This build supports one input type.
@@ -243,7 +258,8 @@ def _suggest(vocal: str, out: str, config: dict[str, Any]) -> dict[str, Any]:
 
 
 def _quickdraft(*, vocal: str, backing: str, vocal_mode: str, out: str,
-                config: dict[str, Any], skip_mp3: bool) -> dict[str, Any]:
+                config: dict[str, Any], skip_mp3: bool,
+                denoise: str | None = None) -> dict[str, Any]:
     """One command: convert to 48 kHz, check, suggest phrases, render a draft.
 
     The draft is never deliverable: the candidate plan is not user-confirmed,
@@ -260,6 +276,10 @@ def _quickdraft(*, vocal: str, backing: str, vocal_mode: str, out: str,
     if target.exists() and any(target.iterdir()):
         raise FileExistsError(
             f"输出目录已有内容，拒绝覆盖：{target}；请换一个新版本号")
+    if denoise and vocal_mode != "raw-basic":
+        raise ValueError(
+            "--denoise 只能与 raw-basic 一起用；au-processed 表示用户已处理过，"
+            "不能再叠加降噪")
 
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
     work = Path(config["run_root"]) / f"quickdraft-{stamp}"
@@ -281,6 +301,19 @@ def _quickdraft(*, vocal: str, backing: str, vocal_mode: str, out: str,
                          confirm_same_origin=True)
     plan_path = work / "plan-candidate.json"
     suggestion = _suggest(vocal48, str(plan_path), config)
+    if denoise:
+        preset = {"light": (1.5, 0.03), "medium": (2.0, 0.03)}[denoise]
+        data = json.loads(plan_path.read_text(encoding="utf-8"))
+        data["vocal_denoise"] = {
+            "enabled": True,
+            "alpha": preset[0],
+            "beta": preset[1],
+            "noise_seconds": "auto",
+            "apply_to": ["lead"],
+            "purpose": f"quickdraft --denoise {denoise}（候选，待用户确认）",
+        }
+        plan_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+                             encoding="utf-8")
     settings = _settings(SimpleNamespace(vocal_mode=vocal_mode), config)
     rendered = render_mix(
         vocal=vocal48, backing=backing48, plan=str(plan_path), handoff=None,
@@ -294,6 +327,7 @@ def _quickdraft(*, vocal: str, backing: str, vocal_mode: str, out: str,
         "out": str(target),
         "plan_candidate": str(plan_path),
         "candidate_phrases": suggestion.get("candidates"),
+        "denoise": denoise,
         "converted": converted,
         "input_check": check,
         "verification": rendered.get("verification"),
@@ -302,6 +336,57 @@ def _quickdraft(*, vocal: str, backing: str, vocal_mode: str, out: str,
             "用户确认后运行 aip-mix plan confirm --plan <plan_candidate> "
             "--quote \"用户原话\" --vocal <vocal-48k>，再正式 render。"),
     }
+
+
+def _denoise_preview(args: argparse.Namespace, config: dict[str, Any]) -> dict[str, Any]:
+    """Render one denoise pass to a new WAV so the user can A/B it."""
+    import soundfile as sf
+
+    from .denoise import denoise_audio, validate_denoise
+
+    cfg, errors = validate_denoise({
+        "enabled": True,
+        "alpha": args.alpha,
+        "beta": args.beta,
+        "noise_seconds": args.noise_seconds,
+        "apply_to": ["lead"],
+        "purpose": "CLI 预览；确认后再写入 plan 的 vocal_denoise",
+    })
+    if errors:
+        raise ValueError("；".join(errors))
+    sr_expected = config["audio"]["sample_rate"]
+    info = inspect_audio(args.vocal, sr_expected)
+    audio, sr = sf.read(str(args.vocal), always_2d=True, dtype="float64")
+    y, denoise_info = denoise_audio(audio, sr, cfg)
+    out = _check_out(args.out, config)
+    if out.exists():
+        raise FileExistsError(f"输出已存在，拒绝覆盖：{out}；请换一个文件名")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(str(out), y, sr, subtype="PCM_24")
+
+    def rms_db(data) -> float:
+        import numpy as np
+        return float(20 * np.log10(np.sqrt(np.mean(np.asarray(data) ** 2)) + 1e-20))
+
+    result = {
+        "ok": True,
+        "out": str(out.resolve()),
+        "input": info,
+        "denoise": denoise_info,
+        "rms_dbfs_before": round(rms_db(audio), 2),
+        "rms_dbfs_after": round(rms_db(y), 2),
+        "next": ("先 A/B 试听；确认后把同样的 alpha/beta/noise_seconds 写进 plan 的 "
+                 "vocal_denoise 块（enabled=true），再正式 render。"),
+    }
+    if args.report:
+        target = _check_out(args.report, config)
+        if target.exists():
+            raise FileExistsError(f"报告已存在，拒绝覆盖：{target}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+                          encoding="utf-8")
+        result["report"] = str(target.resolve())
+    return result
 
 
 def _approve_listening(version_dir: str, note: str, release: bool,
@@ -519,6 +604,8 @@ def main(argv: list[str] | None = None) -> int:
         run_dir = Path(config["run_root"]) / run_id
         if args.command == "doctor":
             result = doctor(config)
+        elif args.command == "denoise":
+            result = _denoise_preview(args, config)
         elif args.command == "requirements":
             from .requirements import check_requirements
 
@@ -582,7 +669,7 @@ def main(argv: list[str] | None = None) -> int:
             result = _quickdraft(
                 vocal=args.vocal, backing=args.backing,
                 vocal_mode=args.vocal_mode, out=args.out, config=config,
-                skip_mp3=args.skip_mp3)
+                skip_mp3=args.skip_mp3, denoise=args.denoise)
         elif args.command == "render":
             normalize_input_type(args.input_type)  # validates the (single) input type
             route = normalize_route(args.mix_route)
