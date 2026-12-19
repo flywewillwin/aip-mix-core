@@ -10,7 +10,15 @@
 
 ## 0. 一句话任务的标准动作
 
-1. 先 `aip-mix doctor`。失败就报告，不要绕。
+1. **先查环境并把结果告诉用户**：
+
+   ```bash
+   python tools/requirements.py     # 未安装依赖时也能跑，只用标准库
+   ```
+
+   把返回里的 `report_to_user` 原样转述给用户，并说明缺什么、怎么装。
+   `ok=false` 就停下，不要硬跑。
+   装好后再跑 `aip-mix doctor`，`failed_required` 必须为空。
 2. 检查两条文件：采样率不是 48 kHz 就先 `aip-mix to48k <文件…>`，然后只用 `-48k.wav` 继续；源文件永不修改。
 3. 问用户三件事（一次问完，不要挤牙膏）：
    - 人声是**已在音频软件里处理过**（`au-processed`）还是**纯原始录音**（`raw-basic`）？

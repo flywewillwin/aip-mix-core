@@ -17,6 +17,9 @@
 需要 Python 3.10+、48 kHz 音频。建议用虚拟环境：
 
 ```bash
+# 先看这台机器还缺什么（未安装依赖也能运行）
+python tools/requirements.py
+
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
 pip install -e .
@@ -24,6 +27,7 @@ aip-mix doctor
 ```
 
 `doctor` 会检查依赖、ffmpeg（可选，用于 MP3 试听）和可写目录。MP3 不是必需：加 `--skip-mp3` 可只出 WAV。
+完整的软件清单、各系统安装命令与“转述给用户”的模板见 [PREREQUISITES.md](PREREQUISITES.md)。
 
 ## 2. 六十秒上手
 
@@ -83,6 +87,7 @@ aip-mix verify --version output/v1
 | 命令 | 作用 |
 |---|---|
 | `doctor` | 检查 Python 依赖、ffmpeg 和可写目录 |
+| `requirements` | 输出需要安装的软件清单与转述给用户的说明（`tools/requirements.py` 未装依赖也能跑） |
 | `to48k <文件或目录>` | 显式转成 48 kHz / 24-bit PCM WAV（不改源文件） |
 | `check-input` | 检查采样率、同起点确认、长度、空音频/NaN、补尾帧数 |
 | `plan suggest-boundaries` | 只生成能量候选乐句，不能直接正式渲染 |

@@ -82,6 +82,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("doctor", parents=[common], help="检查依赖、ffmpeg 与可写目录")
 
+    sub.add_parser(
+        "requirements", parents=[common],
+        help="列出运行本工具需要安装的软件，并给出可转述给用户的说明")
+
     to48 = sub.add_parser(
         "to48k",
         help="把你的音频显式转换成 48 kHz / 24-bit PCM WAV（不改源文件）")
@@ -515,6 +519,10 @@ def main(argv: list[str] | None = None) -> int:
         run_dir = Path(config["run_root"]) / run_id
         if args.command == "doctor":
             result = doctor(config)
+        elif args.command == "requirements":
+            from .requirements import check_requirements
+
+            result = check_requirements()
         elif args.command == "intake":
             result = load_accompaniment(args.handoff, backing_override=args.backing,
                                         verify_hash=not args.no_hash)
