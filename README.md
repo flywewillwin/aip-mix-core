@@ -1,5 +1,10 @@
 # aip-mix-core
 
+[![CI](https://github.com/flywewillwin/aip-mix-core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/flywewillwin/aip-mix-core/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/flywewillwin/aip-mix-core?display_name=tag)](https://github.com/flywewillwin/aip-mix-core/releases)
+[![License: GPL-3.0](https://img.shields.io/github/license/flywewillwin/aip-mix-core)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](pyproject.toml)
+
 **把「一段人声 + 一条成品伴奏」变成可复现、可验收、等待你试听的混音母带。**
 
 一个确定性的混音核心：先检查输入，再逐句平衡人声、让伴奏给人声让路、给所有轨一条共享空间，最后按 −14 LUFS / ≤ −1 dBTP 出母带，并**独立重算验收**。
@@ -10,7 +15,29 @@
 - **不含任何风格预设**：温暖、清冷、空灵、遗憾……都必须写进你确认过的 plan 才会生效。
 - 每一次输出都留下 plan、逐句增益 CSV、混音报告、独立验收报告、handoff 和文件哈希。
 
-> English: a deterministic, auditable mixing core for one finished stereo accompaniment plus one or two vocal takes. No style presets, no auto pitch/time correction, no implicit resampling. GPL-3.0.
+## English summary
+
+**Turn one finished stereo accompaniment + one or two vocal takes into a reproducible, auditable, streaming-ready master.**
+
+- Deterministic chain: input checks → per-phrase vocal balance → backing ducking → one shared space bus → −14 LUFS master → independent verify.
+- Explicit 48 kHz conversion (`aip-mix to48k`); the engine itself never resamples silently.
+- Optional single-pass denoise (light by default); it skips material that is already clean instead of thinning breath.
+- Every run leaves a plan, per-phrase gain CSV, mix report, verify report, handoff and file hashes.
+- No style presets. Warm, cold, ethereal, regretful — all of it must come from a plan the user confirmed.
+- No pitch correction, time stretching, source separation or per-instrument processing.
+
+```bash
+python tools/requirements.py          # what must be installed (works before pip install)
+python -m venv .venv && pip install -e .
+aip-mix doctor
+
+aip-mix quickdraft --vocal vocal.wav --backing backing.wav \
+  --vocal-mode raw-basic --confirm-same-origin --out output/draft-v1
+```
+
+Requirements and per-OS install commands: [PREREQUISITES.md](PREREQUISITES.md).
+Agent protocol: [AGENTS.md](AGENTS.md). Step-by-step: [QUICKSTART.md](QUICKSTART.md).
+License: GPL-3.0-only (the reverb/compressor dependency, pedalboard, is GPL-3.0).
 
 ---
 
