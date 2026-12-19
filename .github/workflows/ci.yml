@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fast:
+    name: fast checks (py${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: Install
+        run: pip install -e .
+      - name: Compile
+        run: python -m compileall -q src/aip_mix
+      - name: Doctor
+        run: python -m aip_mix doctor
+      - name: Console entry point
+        run: aip-mix --version
+      - name: Fast unit tests (no heavy DSP)
+        working-directory: tests
+        run: |
+          python -m unittest \
+            test_evidence \
+            test_to48k \
+            test_confirm_plan \
+            test_inputs_plans \
+            test_tickets
+
+  full:
+    name: full suite (${{ matrix.os }}, py3.12)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e .
+      - name: Full test suite
+        run: python -m unittest discover -s tests -p "test_*.py"

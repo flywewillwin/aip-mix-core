@@ -14,7 +14,8 @@ from .audio_io import check_inputs, inspect_audio
 from .config import load_config, doctor
 from .engine import MixSettings
 from .intake import load_accompaniment
-from .phrases import import_legacy_plan, load_plan, save_plan, validate_plan
+from .phrases import (confirm_plan, import_legacy_plan, load_plan, save_plan,
+                      validate_plan)
 from .render import RenderError, render_mix
 from .routing import ROUTE_FINISHED_MIX, normalize_route
 from .verify import verify_mix
@@ -117,6 +118,29 @@ def build_parser() -> argparse.ArgumentParser:
     suggest.add_argument("--vocal", required=True)
     suggest.add_argument("--out", required=True)
 
+    confirm = plan_sub.add_parser("confirm", parents=[common])
+    confirm.add_argument("--plan", required=True)
+    confirm.add_argument("--quote", required=True,
+                         help="用户确认乐句边界的原话（必填，不能由程序代写）")
+    confirm.add_argument("--by", default="user", help="确认人；默认 user")
+    confirm.add_argument("--out", help="另存路径；省略则原地把候选改为已确认")
+    confirm.add_argument("--vocal", help="可选：用真实人声时长做确认态校验")
+    confirm.add_argument("--duration-s", type=float,
+                         help="可选：没有 --vocal 时用明确时长做确认态校验")
+
+    quick = sub.add_parser(
+        "quickdraft", parents=[common],
+        help="一条命令：转 48 kHz、检查输入、候选切句、渲染草稿（不可交付）")
+    quick.add_argument("--vocal", required=True)
+    quick.add_argument("--backing", required=True)
+    quick.add_argument("--vocal-mode", required=True,
+                       choices=["raw-basic", "au-processed"],
+                       help="raw-basic=原始录音需基础校准；au-processed=已在音频软件处理过")
+    quick.add_argument("--confirm-same-origin", action="store_true",
+                       help="必须先与用户确认人声与伴奏同起点")
+    quick.add_argument("--out", required=True)
+    quick.add_argument("--skip-mp3", action="store_true")
+
     render = sub.add_parser("render", parents=[common], help="生成新版本混音交付包")
     # Axis A: input type is explicit. This build supports one input type.
     render.add_argument("--input-type", choices=["vocal-backing"],
@@ -211,7 +235,69 @@ def _suggest(vocal: str, out: str, config: dict[str, Any]) -> dict[str, Any]:
             "repair_defaults": ["highpass:80", "peak:220:-1.5", "peak:380:-1.5",
                                  "deess:4000-10000:3dB"],
             "next": "人工修改边界，并确认/删除可见的修理段与齿音；情绪类处理需另行明确确认；"
-                    "之后将 source 改为 user_confirmed、confirmed_by 改为 user。"}
+                    "之后运行 aip-mix plan confirm --plan <本文件> --quote \"用户原话\"。"}
+
+
+def _quickdraft(*, vocal: str, backing: str, vocal_mode: str, out: str,
+                config: dict[str, Any], skip_mp3: bool) -> dict[str, Any]:
+    """One command: convert to 48 kHz, check, suggest phrases, render a draft.
+
+    The draft is never deliverable: the candidate plan is not user-confirmed,
+    so the renderer marks it ``draft_not_for_delivery``. The caller must show
+    the candidate phrases to the user and then run ``plan confirm``.
+    """
+    from types import SimpleNamespace
+
+    from .audio_io import check_inputs
+    from .config import resolve_tool
+    from .to48k import convert_one
+
+    target = _check_out(out, config)
+    if target.exists() and any(target.iterdir()):
+        raise FileExistsError(
+            f"输出目录已有内容，拒绝覆盖：{target}；请换一个新版本号")
+
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
+    work = Path(config["run_root"]) / f"quickdraft-{stamp}"
+    work.mkdir(parents=True, exist_ok=False)
+    converted: dict[str, Any] = {}
+    ffmpeg = resolve_tool(config.get("ffmpeg", "ffmpeg"))
+    for label, path in (("vocal", vocal), ("backing", backing)):
+        item = convert_one(Path(path), out_dir=work / "converted",
+                           overwrite=False, ffmpeg=ffmpeg)
+        converted[label] = {
+            key: item.get(key)
+            for key in ("status", "output", "before", "after", "duration_preserved")
+        }
+    vocal48 = converted["vocal"]["output"]
+    backing48 = converted["backing"]["output"]
+
+    check = check_inputs(vocal48, backing48,
+                         expected_sr=config["audio"]["sample_rate"],
+                         confirm_same_origin=True)
+    plan_path = work / "plan-candidate.json"
+    suggestion = _suggest(vocal48, str(plan_path), config)
+    settings = _settings(SimpleNamespace(vocal_mode=vocal_mode), config)
+    rendered = render_mix(
+        vocal=vocal48, backing=backing48, plan=str(plan_path), handoff=None,
+        out=target, config=config, support_vocal=None,
+        allow_candidate_draft=True, settings=settings,
+        mix_route=ROUTE_FINISHED_MIX, confirm_same_origin=True,
+        trim_countin_bars=0, trim_s=None, bpm=None, skip_mp3=skip_mp3)
+    return {
+        "ok": True,
+        "mode": "draft_not_for_delivery",
+        "out": str(target),
+        "plan_candidate": str(plan_path),
+        "candidate_phrases": suggestion.get("candidates"),
+        "converted": converted,
+        "input_check": check,
+        "verification": rendered.get("verification"),
+        "next": (
+            "这是不可交付的草稿。把候选句子（起止秒）列给用户确认；"
+            "用户确认后运行 aip-mix plan confirm --plan <plan_candidate> "
+            "--quote \"用户原话\" --vocal <vocal-48k>，再正式 render。"),
+    }
 
 
 def _approve_listening(version_dir: str, note: str, release: bool,
@@ -459,8 +545,36 @@ def main(argv: list[str] | None = None) -> int:
                 if target.exists():
                     raise FileExistsError(f"拒绝覆盖：{target}")
                 save_plan(target, result)
+            elif args.plan_command == "confirm":
+                data = json.loads(Path(args.plan).read_text(encoding="utf-8-sig"))
+                duration = (_duration_from_args(args)
+                            if (args.vocal or args.duration_s is not None) else None)
+                confirmed = confirm_plan(data, quote=args.quote,
+                                         confirmed_by=args.by, duration_s=duration)
+                target = Path(args.out) if args.out else Path(args.plan)
+                if args.out and target.exists():
+                    raise FileExistsError(f"拒绝覆盖：{target}")
+                save_plan(target, confirmed)
+                result = {
+                    "ok": True,
+                    "plan": str(target.resolve()),
+                    "source": "user_confirmed",
+                    "confirmed_by": confirmed.get("confirmed_by"),
+                    "phrases": len(confirmed["phrases"]),
+                    "validated_with_duration": duration is not None,
+                    "next": "用该 plan 运行 aip-mix render 生成正式版本",
+                }
             else:
                 result = _suggest(args.vocal, args.out, config)
+        elif args.command == "quickdraft":
+            if not args.confirm_same_origin:
+                raise ValueError(
+                    "quickdraft 需要先与用户确认人声与伴奏同起点；"
+                    "确认后加 --confirm-same-origin")
+            result = _quickdraft(
+                vocal=args.vocal, backing=args.backing,
+                vocal_mode=args.vocal_mode, out=args.out, config=config,
+                skip_mp3=args.skip_mp3)
         elif args.command == "render":
             normalize_input_type(args.input_type)  # validates the (single) input type
             route = normalize_route(args.mix_route)

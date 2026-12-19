@@ -27,6 +27,23 @@ aip-mix doctor
 
 ## 2. 六十秒上手
 
+**最快路径（一条命令出草稿）：**
+
+```bash
+aip-mix quickdraft --vocal vocal.wav --backing backing.wav \
+  --vocal-mode raw-basic --confirm-same-origin --out output/draft-v1
+```
+
+它会自动完成：转 48 kHz → 检查输入 → 候选切句 → 渲染草稿。草稿状态是 `draft_not_for_delivery`，**不能交付**。
+把候选句子给用户确认后，锁定并正式渲染：
+
+```bash
+aip-mix plan confirm --plan output/runs/quickdraft-*/plan-candidate.json \
+  --quote "用户确认原话" --vocal vocal-48k.wav
+```
+
+**分步路径（想自己控制每一步）：**
+
 ```bash
 # 0) 先把采样率统一到 48 kHz（源文件不会被修改）
 aip-mix to48k vocal.wav backing.wav
@@ -38,8 +55,14 @@ aip-mix check-input --vocal vocal-48k.wav --backing backing-48k.wav --confirm-sa
 aip-mix plan suggest-boundaries --vocal vocal-48k.wav --out plan.json
 ```
 
-打开 `plan.json`：把 `source` 改成 `user_confirmed`、`confirmed_by` 改成 `user`，按你听到的换气/断句修正每一句的 `start_s`/`end_s`。
+打开 `plan.json`，按你听到的换气/断句修正每一句的 `start_s`/`end_s`。
 plan 里自动写入的 `vocal_eq`/`deess` 是**修毛病起点**（80 Hz 清理、220/380 Hz 轻收、齿音），可以改、可以删；删掉整块就是不做。
+
+改完后用 `plan confirm` 锁定（它会校验、写入确认原话和时间，不接受空原话）：
+
+```bash
+aip-mix plan confirm --plan plan.json --quote "切点正确，开整" --vocal vocal-48k.wav
+```
 
 ```bash
 # 3) 校验并渲染
@@ -63,7 +86,9 @@ aip-mix verify --version output/v1
 | `to48k <文件或目录>` | 显式转成 48 kHz / 24-bit PCM WAV（不改源文件） |
 | `check-input` | 检查采样率、同起点确认、长度、空音频/NaN、补尾帧数 |
 | `plan suggest-boundaries` | 只生成能量候选乐句，不能直接正式渲染 |
+| `plan confirm` | 用用户原话把候选 plan 锁成 `user_confirmed`（含审计），并做严格校验 |
 | `plan validate` | 校验已确认的乐句 plan |
+| `quickdraft` | 一条命令：转 48 kHz、检查、候选切句、出不可交付草稿 |
 | `render` | 渲染混音并自动跑一次独立验收 |
 | `verify --version` | 独立重算峰值、响度、乐句、分轨和文件哈希 |
 | `approve-listening` | 你真实试听后记录认可（`--confirm-user-listened`）；发布另需授权 |

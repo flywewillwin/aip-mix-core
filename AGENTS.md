@@ -17,9 +17,23 @@
    - 人声与伴奏**是否同起点**？（只要你没得到明确确认，就不能加 `--confirm-same-origin`。）
    - 需要什么听感/最想解决什么/明确不要什么？
 4. `aip-mix check-input --vocal … --backing … --confirm-same-origin`
-5. `aip-mix plan suggest-boundaries --vocal … --out plan.json`
+5. 先出一条草稿：
+
+   ```bash
+   aip-mix quickdraft --vocal … --backing … \
+     --vocal-mode <raw-basic|au-processed> --confirm-same-origin --out output/draft-v1
+   ```
+
+   它会自动转 48 kHz、检查输入、切候选句并渲染。状态是 `draft_not_for_delivery`，**不可交付**。
+
 6. **停下来让用户确认乐句边界**。把候选句子列成表（句号、起止秒、时长）给用户看；不要自己认定。
-7. 用户确认后，再改 plan、校验、渲染、验收。
+7. 用户确认后，用他的原话锁定，再正式渲染、验收：
+
+   ```bash
+   aip-mix plan confirm --plan <plan-candidate.json> --quote "用户原话" --vocal <vocal-48k>
+   aip-mix render … --plan <已确认 plan> --out output/v1
+   aip-mix verify --version output/v1
+   ```
 8. 交付时给可播放文件路径 + 母带指标 + 需要用户判断的听感点。
 
 **不要**在没有确认乐句前正式渲染。可以出 `--candidate-draft` 草稿，但必须明确说“草稿、不可交付”。
@@ -31,7 +45,7 @@
 | 门禁 | 规则 |
 |---|---|
 | 同起点 | 必须用户明确确认；引擎不会自动对齐、不会用 RMS/onset 猜 |
-| 乐句边界 | 必须用户确认；`source=candidate` 的 plan 不能正式渲染 |
+| 乐句边界 | 必须用户确认；候选 plan 只能出草稿，正式渲染前必须 `plan confirm --quote` |
 | 人声模式 | `raw-basic` 或 `au-processed` 必须问清；不能自动判断 |
 | 采样率 | 只接受 48 kHz；用 `to48k` 显式转换，绝不隐式重采样 |
 | 情绪处理 | EQ/混响/延迟/饱和/宽度必须写进用户确认过的 plan；不得“默认加一点” |
@@ -51,6 +65,8 @@
 
 **不要**新增 schema 不认识的字段——校验会直接拒绝。
 **不要**把某首歌的数值当新歌默认：不同歌的 BPM、句边界、衰减量、混响参数都必须重新确认。
+
+确认状态只能通过 `aip-mix plan confirm --quote "<用户原话>"` 写入；不要手改 `source`，也不要编造 `confirmation_note`。
 
 ---
 

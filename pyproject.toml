@@ -18,7 +18,15 @@ classifiers = [
   "Programming Language :: Python :: 3",
   "Topic :: Multimedia :: Sound/Audio :: Mixing",
 ]
-dependencies = ["numpy", "scipy", "soundfile", "pyloudnorm", "pedalboard"]
+dependencies = [
+  "numpy>=1.24,<3",
+  "scipy>=1.10,<2",
+  "soundfile>=0.12,<1",
+  "pyloudnorm>=0.1.1,<1",
+  # Reverb/compression come from pedalboard; its major version changes sound
+  # and is GPL-3.0, so keep the range tight and re-validate before widening.
+  "pedalboard>=0.9.26,<0.10",
+]
 
 [project.scripts]
 aip-mix = "aip_mix.cli:main"

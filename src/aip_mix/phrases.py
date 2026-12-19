@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -314,3 +315,51 @@ def save_plan(path: str | Path, data: dict[str, Any]) -> None:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def confirm_plan(data: dict[str, Any], *, quote: str, confirmed_by: str = "user",
+                 duration_s: float | None = None) -> dict[str, Any]:
+    """Turn a candidate plan into a user-confirmed one, with an audit trail.
+
+    This is the only sanctioned way to flip ``source`` to ``user_confirmed``:
+    it requires the user's own words, records when they were captured, clears
+    the candidate warning, and (when a duration is known) re-validates the plan
+    under the strict confirmed rules before anything can render.
+
+    It does **not** invent or move phrase boundaries -- the boundaries must
+    already be in the candidate file.
+    """
+    if not isinstance(data, dict):
+        raise PhrasePlanError(["plan 根必须是对象"])
+    if data.get("source") == "user_confirmed":
+        raise PhrasePlanError([
+            "plan 已经是 user_confirmed；确认动作只做一次，",
+            "如需改边界请新建候选 plan 后再确认"])
+    if not isinstance(quote, str) or not quote.strip():
+        raise PhrasePlanError(["必须记录用户确认原话（--quote），不能由程序代写"])
+    if not isinstance(confirmed_by, str) or not confirmed_by.strip():
+        raise PhrasePlanError(["confirmed_by 必须是非空字符串"])
+    phrases = data.get("phrases")
+    if not isinstance(phrases, list) or not phrases:
+        raise PhrasePlanError(["候选 plan 缺少 phrases 数组"])
+
+    quote = quote.strip()
+    confirmed = json.loads(json.dumps(data))  # deep copy, JSON-safe
+    confirmed["source"] = "user_confirmed"
+    confirmed["confirmed_by"] = confirmed_by.strip()
+    confirmed["confirmation_note"] = (
+        f"用户确认原话：{quote}"
+        f"（aip-mix plan confirm 记录于 {datetime.now().isoformat(timespec='seconds')}）"
+    )
+    confirmed.pop("warning", None)
+    confirmed.pop("draft_note", None)
+    confirmed.setdefault("timebase", "user_declared_same_origin")
+    for phrase in confirmed["phrases"]:
+        if isinstance(phrase, dict):
+            phrase["needs_user_confirmation"] = False
+            if not phrase.get("boundary_basis"):
+                phrase["boundary_basis"] = f"用户确认：{quote}"
+
+    if duration_s is not None:
+        validate_plan(confirmed, float(duration_s), require_confirmation=True)
+    return confirmed

@@ -1,7 +1,6 @@
 """Strict audio origin/length contracts for newly recorded tracks."""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 

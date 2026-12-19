@@ -8,6 +8,8 @@
 
 两条音频必须：**48 kHz**、**同一起点**、没有削波。
 
+> 想最快看到结果：装好后直接 `aip-mix quickdraft --vocal … --backing … --vocal-mode raw-basic --confirm-same-origin --out output/draft-v1`，它会自动转 48 kHz、切候选句、出草稿。草稿不可交付，确认句子后再走下面的正式流程。
+
 ## 1. 安装并自检
 
 ```bash
