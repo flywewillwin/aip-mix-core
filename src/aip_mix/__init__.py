@@ -15,4 +15,4 @@ from pathlib import Path
 # Repository root: <root>/src/aip_mix/__init__.py -> <root>
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-__version__ = "0.1.0"
+__version__ = "0.1.2"
